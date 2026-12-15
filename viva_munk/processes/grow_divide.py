@@ -20,6 +20,23 @@ from viva_munk.processes.multibody import build_microbe, daughter_locations
 # Helpers shared by both classes
 # =====================================================================
 
+def _respawn_child_process(parent_spec, config=None):
+    """Build a daughter's child-process spec from the parent agent's.
+
+    Copies the parent's process spec, drops the live ``instance`` (each daughter
+    gets a fresh one), ensures ``_type: process``, and — when given — installs a
+    fresh ``config``. Used for every per-daughter sub-process (grow_divide and
+    inclusion_body_proc), so the spec-copy idiom lives in one place instead of
+    being hand-inlined at each division site.
+    """
+    spec = dict(parent_spec or {})
+    spec.pop('instance', None)
+    spec.setdefault('_type', 'process')
+    if config is not None:
+        spec['config'] = config
+    return spec
+
+
 def _build_segment_daughters(
     agent, agent_id, angle, r, L_d1, L_d2, m_d1, m_d2,
     gd_spec_1, gd_spec_2,
@@ -329,17 +346,14 @@ class GrowDivide(Process):
                           adhesins=half_adhesins)
                 gd_cfg_1 = self._mutate_daughter_gd_config(rate, thresh, rng)
                 gd_cfg_2 = self._mutate_daughter_gd_config(rate, thresh, rng)
-                d1_gd = dict(agent.get('grow_divide', {})); d1_gd.pop('instance', None); d1_gd.setdefault('_type', 'process'); d1_gd['config'] = gd_cfg_1
-                d2_gd = dict(agent.get('grow_divide', {})); d2_gd.pop('instance', None); d2_gd.setdefault('_type', 'process'); d2_gd['config'] = gd_cfg_2
-                d1['grow_divide'] = d1_gd; d2['grow_divide'] = d2_gd
+                d1['grow_divide'] = _respawn_child_process(agent.get('grow_divide', {}), gd_cfg_1)
+                d2['grow_divide'] = _respawn_child_process(agent.get('grow_divide', {}), gd_cfg_2)
                 # Asymmetric IB segregation (see _build_segment_daughters).
                 ib_mother = float(agent.get('inclusion_body', 0.0) or 0.0)
                 d1['inclusion_body'] = ib_mother
                 d2['inclusion_body'] = 0.0
                 if 'inclusion_body_proc' in agent:
-                    ib_proc = dict(agent['inclusion_body_proc'])
-                    ib_proc.pop('instance', None)
-                    ib_proc.setdefault('_type', 'process')
+                    ib_proc = _respawn_child_process(agent['inclusion_body_proc'])
                     d1['inclusion_body_proc'] = dict(ib_proc)
                     d2['inclusion_body_proc'] = dict(ib_proc)
                 d1_id, d2_id = f"{agent_id}_0", f"{agent_id}_1"
@@ -350,8 +364,8 @@ class GrowDivide(Process):
                 L_d = L * (half_mass / m)
                 gd_cfg_1 = self._mutate_daughter_gd_config(rate, thresh, rng)
                 gd_cfg_2 = self._mutate_daughter_gd_config(rate, thresh, rng)
-                d1_gd = dict(agent.get('grow_divide', {})); d1_gd.pop('instance', None); d1_gd.setdefault('_type', 'process'); d1_gd['config'] = gd_cfg_1
-                d2_gd = dict(agent.get('grow_divide', {})); d2_gd.pop('instance', None); d2_gd.setdefault('_type', 'process'); d2_gd['config'] = gd_cfg_2
+                d1_gd = _respawn_child_process(agent.get('grow_divide', {}), gd_cfg_1)
+                d2_gd = _respawn_child_process(agent.get('grow_divide', {}), gd_cfg_2)
                 d1, d2, d1_id, d2_id = _build_segment_daughters(
                     agent, agent_id, angle, r,
                     L_d, L_d, half_mass, half_mass,
@@ -509,14 +523,8 @@ class AdderGrowDivide(Process):
         angle = float(agent.get('angle', 0.0))
 
         slim = self._daughter_config()
-        d1_gd = dict(agent.get('grow_divide', {}))
-        d1_gd.pop('instance', None)
-        d1_gd.setdefault('_type', 'process')
-        d1_gd['config'] = slim
-        d2_gd = dict(agent.get('grow_divide', {}))
-        d2_gd.pop('instance', None)
-        d2_gd.setdefault('_type', 'process')
-        d2_gd['config'] = dict(slim)
+        d1_gd = _respawn_child_process(agent.get('grow_divide', {}), slim)
+        d2_gd = _respawn_child_process(agent.get('grow_divide', {}), dict(slim))
 
         d1, d2, d1_id, d2_id = _build_segment_daughters(
             agent, agent_id, angle, r,
