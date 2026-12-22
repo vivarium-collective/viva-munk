@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "viva-munk"
-version = "0.1.1"
+version = "0.1.2"
 description = "viva-munk — multi-cell simulations with pymunk 2D physics: process-bigraph processes, composites, and visualizations (the simulator). Studies/investigations live in viva-munk-studies, which pins this package per study."
 readme = "README.md"
 license = { text = "MIT" }
