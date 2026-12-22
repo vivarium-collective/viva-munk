@@ -115,6 +115,10 @@ class PymunkProcess(Process):
         'adhesion_distance':   {'_type': 'float',   '_default': 0.5},  # max distance to surface to attach
         'barriers': 'list[map]',
         'wall_thickness': {'_type': 'float', '_default': 5},
+        # Seed of this process's own random stream (thermal jitter and Brownian kicks). None draws from the
+        # operating system, as before; an integer makes a run reproducible, and two processes in one Python
+        # never share or re-seed a stream (the process-global ``random`` is not used).
+        'seed': {'_type': 'maybe[integer]', '_default': None},
     }
 
     def __init__(self, config=None, core=None):
@@ -133,6 +137,7 @@ class PymunkProcess(Process):
         self.rotational_drag_scale = float(self.config.get('rotational_drag_scale', 1.0))
 
         self.agents = {}
+        self._rng = make_rng(self.config.get('seed'))
 
         # add walls — chamber is env_size wide and env_height tall (or
         # env_size tall if env_height is 0 / unset, for backwards compat).
@@ -433,8 +438,8 @@ class PymunkProcess(Process):
 
     def apply_jitter_force(self, body, dt, sigma):
         # Apply jitter at body center (skip per-shape lookup for speed)
-        fx = random.gauss(0.0, sigma)
-        fy = random.gauss(0.0, sigma)
+        fx = self._rng.gauss(0.0, sigma)
+        fy = self._rng.gauss(0.0, sigma)
         body.apply_impulse_at_local_point((fx, fy), (0.0, 0.0))
 
     # --- overdamped Brownian (low-Reynolds) dynamics ------------------------
@@ -467,7 +472,7 @@ class PymunkProcess(Process):
         return d_t, d_r
 
     @staticmethod
-    def _make_overdamped_velocity_func(d_t, d_r):
+    def _make_overdamped_velocity_func(d_t, d_r, rng):
         """A pymunk ``velocity_func`` implementing overdamped Langevin motion:
         each substep the velocity is set purely from a thermal kick (no inertia,
         so no momentum is carried between substeps and cells never coast). The
@@ -482,9 +487,9 @@ class PymunkProcess(Process):
             if dt <= 0.0:
                 return
             inv = 1.0 / math.sqrt(dt)
-            body.velocity = (random.gauss(0.0, s_t * inv),
-                             random.gauss(0.0, s_t * inv))
-            body.angular_velocity = random.gauss(0.0, s_r * inv)
+            body.velocity = (rng.gauss(0.0, s_t * inv),
+                             rng.gauss(0.0, s_t * inv))
+            body.angular_velocity = rng.gauss(0.0, s_r * inv)
 
         return velocity_func
 
@@ -500,7 +505,7 @@ class PymunkProcess(Process):
                 continue
             d_t, d_r = self._brownian_diffusion(
                 agent.get('radius', 0.5), agent.get('length', 0.0) or 0.0)
-            body.velocity_func = self._make_overdamped_velocity_func(d_t, d_r)
+            body.velocity_func = self._make_overdamped_velocity_func(d_t, d_r, self._rng)
 
     def _apply_adhesion(self):
         """Pin eligible bodies to the adhesion surface or to other attached bodies.
