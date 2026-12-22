@@ -233,7 +233,10 @@ class PymunkProcess(Process):
         new_ids = segment_ids | bending_ids | circle_ids
 
         # Remove stale agents (handle compound bodies for bending)
-        for dead_id in existing_ids - new_ids:
+        # In insertion order, not set order: the removal order fixes the order of ``space.bodies``, which the
+        # jitter loop below draws its seeded noise over, and a set of string ids iterates differently in every
+        # Python process (PYTHONHASHSEED).
+        for dead_id in [i for i in self.agents if i not in new_ids]:
             self._remove_object(dead_id)
 
         # Add/update each port's entries with the appropriate kind
@@ -610,7 +613,7 @@ class PymunkProcess(Process):
         new_ids = set(agents.keys())
 
         # Remove objects not in the new state
-        for agent_id in existing_ids - new_ids:
+        for agent_id in [i for i in self.agents if i not in new_ids]:
             body = self.agents[agent_id]['body']
             shape = self.agents[agent_id]['shape']
             self.space.remove(body, shape)
